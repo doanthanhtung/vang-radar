@@ -82,53 +82,6 @@ a {
   mask-image: linear-gradient(to bottom, black, transparent 74%);
 }
 
-.dashboard-visual {
-  background-image:
-    linear-gradient(
-      115deg,
-      rgba(8, 13, 24, 0.97),
-      rgba(15, 23, 42, 0.9) 46%,
-      rgba(38, 31, 20, 0.7)
-    ),
-    url("/dashboard-gold.png");
-  background-position: center;
-  background-size: cover;
-}
-
-.dashboard-visual::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.14;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.42) 0.5px, transparent 0.7px);
-  background-size: 5px 5px;
-  mix-blend-mode: soft-light;
-}
-
-.dashboard-visual {
-  position: relative;
-}
-
-.dashboard-visual > * {
-  position: relative;
-}
-
-@media (max-width: 639px) {
-  .dashboard-visual {
-    background-position: 58% center;
-  }
-
-  .dashboard-visual::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    height: 8rem;
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, rgba(11, 18, 32, 0.94));
-  }
-}
-
 .help-popover {
   position: fixed;
   z-index: 50;
@@ -139,8 +92,9 @@ a {
   background: #111827;
   padding: 0.5rem 0.625rem;
   color: #e2e8f0;
-  font-size: 0.75rem;
-  line-height: 1.35;
+  font-size: 0.8125rem;
+  font-family: var(--font-vietnam), "Segoe UI", sans-serif;
+  line-height: 1.6;
   box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45);
 }
 
@@ -178,5 +132,120 @@ a {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Public website: intentionally scoped to keep the admin console unchanged. */
+.public-shell {
+  --color-background: 11 18 32;
+  --color-panel: 20 30 46;
+  --color-border: 41 54 74;
+  --color-foreground: 244 247 251;
+  --color-muted: 173 184 200;
+  min-height: 100dvh;
+  background: #0b1220;
+  color: #f4f7fb;
+  font-family: var(--font-vietnam), "Segoe UI", sans-serif;
+  line-height: 1.6;
+}
+.public-shell .site-header {
+  background: #0b1220;
+  backdrop-filter: none;
+}
+.public-shell .site-header nav,
+.public-shell footer > div,
+.public-shell .page-container {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+.public-shell .research-card {
+  background: #141e2e;
+  border-color: #29364a;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.public-shell .metric-panel {
+  background: transparent;
+  border-color: #29364a;
+  box-shadow: none;
+}
+.public-shell .shadow-panel {
+  box-shadow: none;
+}
+.public-shell :is(button, input, select) {
+  border-radius: 8px;
+}
+.public-shell :is(button, a, input, summary) {
+  transition-duration: 180ms;
+}
+.public-shell .table-sticky-header th {
+  background: #141e2e;
+  backdrop-filter: none;
+}
+.public-shell th {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #adb8c8;
+}
+.public-shell .public-table {
+  min-width: 760px;
+}
+.public-shell .public-table td {
+  padding-block: 20px;
+}
+.public-shell .public-table td:not(:first-child) {
+  white-space: nowrap;
+}
+.public-shell .public-table td:first-child {
+  min-width: 200px;
+}
+.public-shell .summary-metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+}
+.public-shell .summary-metrics > :last-child {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  align-items: baseline;
+}
+.public-shell .summary-metrics > :last-child > div:last-child {
+  grid-column: span 2;
+}
+.public-shell .score-explainer summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+}
+.public-nav {
+  display: none;
+}
+@media (min-width: 640px) {
+  .public-shell .public-nav {
+    display: inline-flex;
+  }
+  .public-shell .summary-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .public-shell .summary-metrics > :last-child {
+    grid-column: auto;
+    display: block;
+  }
+}
+@media (min-width: 768px) {
+  .public-shell .site-header nav,
+  .public-shell footer > div,
+  .public-shell .page-container {
+    padding-inline: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-shell :is(button, a, input, summary) {
+    transition-duration: 0.01ms;
   }
 }

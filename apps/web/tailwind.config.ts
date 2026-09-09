@@ -10,11 +10,11 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#0b1220",
-        foreground: "#f8fafc",
-        border: "#2a3648",
-        muted: "#aab6c8",
-        panel: "#162033",
+        background: "rgb(var(--color-background, 11 18 32) / <alpha-value>)",
+        foreground: "rgb(var(--color-foreground, 248 250 252) / <alpha-value>)",
+        border: "rgb(var(--color-border, 42 54 72) / <alpha-value>)",
+        muted: "rgb(var(--color-muted, 170 182 200) / <alpha-value>)",
+        panel: "rgb(var(--color-panel, 22 32 51) / <alpha-value>)",
         gold: "#d9b159",
         positive: "#4ade80",
         warning: "#f59e0b",

@@ -1,12 +1,13 @@
 "use client";
 
 import { CheckCircle2, Loader2, Mail, ShieldCheck } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { subscribeToGoldAlerts } from "../../lib/api-client";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function AlertSubscribeForm() {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -18,6 +19,7 @@ export function AlertSubscribeForm() {
     if (!emailPattern.test(normalizedEmail)) {
       setStatus("error");
       setMessage("Vui lòng nhập một địa chỉ email hợp lệ.");
+      inputRef.current?.focus();
       return;
     }
 
@@ -47,19 +49,23 @@ export function AlertSubscribeForm() {
     <form
       onSubmit={handleSubmit}
       className="research-card w-full max-w-xl rounded-lg p-5 sm:p-6"
+      aria-busy={isLoading}
       noValidate
     >
       <label htmlFor="alert-email" className="text-sm font-semibold text-slate-100">
         Email nhận thông báo
       </label>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
+      <div className="mt-3 grid gap-3">
         <div className="relative">
           <Mail
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
             aria-hidden
           />
           <input
             id="alert-email"
+            ref={inputRef}
+            aria-invalid={status === "error" && !emailPattern.test(email.trim())}
+            aria-describedby="alert-feedback"
             type="email"
             inputMode="email"
             autoComplete="email"
@@ -73,20 +79,20 @@ export function AlertSubscribeForm() {
             }}
             placeholder="email@domain.com"
             disabled={isLoading}
-            className="h-12 w-full rounded-md border border-white/10 bg-slate-950/65 pl-10 pr-3 text-base text-slate-50 placeholder:text-slate-500 transition-colors focus:border-gold/80 disabled:cursor-not-allowed disabled:opacity-70"
+            className="h-12 w-full rounded-md border border-border bg-background pl-10 pr-3 text-base text-slate-50 placeholder:text-muted transition-colors focus:border-gold/80 disabled:cursor-not-allowed disabled:opacity-70"
           />
         </div>
         <button
           type="submit"
           disabled={isLoading}
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-md bg-gold px-5 text-sm font-bold text-slate-950 transition-transform hover:bg-yellow-300 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-70"
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-md bg-gold px-5 text-sm font-bold text-slate-950 transition-transform hover:bg-gold/90 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-70"
         >
           {isLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
           {isLoading ? "Đang đăng ký…" : "Đăng ký"}
         </button>
       </div>
 
-      <div className="mt-4 min-h-6" aria-live="polite">
+      <div id="alert-feedback" className="mt-4 min-h-12" aria-live="polite">
         {message ? (
           <p
             role={status === "error" ? "alert" : "status"}

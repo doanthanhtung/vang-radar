@@ -10,7 +10,14 @@ import { Table, Td, Th } from "../../components/ui/table";
 import { HelpTooltip } from "../../components/ui/help-tooltip";
 import { SignalBadge } from "./signal-badge";
 
-export function ProductTable({ products }: { products: MarketSummaryProduct[]; asOf: string }) {
+export function ProductTable({
+  products,
+  dataReady = true
+}: {
+  products: MarketSummaryProduct[];
+  asOf: string;
+  dataReady?: boolean;
+}) {
   const router = useRouter();
 
   const rankedProducts = useMemo(
@@ -42,16 +49,23 @@ export function ProductTable({ products }: { products: MarketSummaryProduct[]; a
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-base font-semibold tracking-tight text-amber-100">
+                  <div className="text-base font-semibold tracking-tight text-foreground">
                     {product.name}
                   </div>
-                  <div className="mt-1 inline-flex rounded border border-gold/20 bg-gold/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-gold/85">
-                    {product.brand}
-                  </div>
+                  <div className="mt-1 text-[13px] text-muted">{product.brand}</div>
                 </div>
                 <NavigationMark />
               </div>
-              <dl className="mt-3 grid grid-cols-2 gap-1.5 text-sm">
+              <dl className="mt-4 grid grid-cols-2 gap-3 border-b border-border pb-4 text-sm">
+                <ProductMetric
+                  label="Mua vào"
+                  value={
+                    <PriceWithChange
+                      price={product.buyPrice}
+                      previousClose={product.previousDayClose?.buyPriceVnd}
+                    />
+                  }
+                />
                 <ProductMetric
                   label="Bán ra"
                   value={
@@ -61,32 +75,49 @@ export function ProductTable({ products }: { products: MarketSummaryProduct[]; a
                     />
                   }
                 />
-                <ProductMetric label="Premium" value={formatPercent(product.premiumSellPct)} />
-                <ProductMetric
-                  label="Spread"
-                  value={<SpreadValue amount={product.spreadAbsVnd} percent={product.spreadPct} />}
-                />
-                <ProductMetric label="Điểm" value={<ScoreValue product={product} />} />
               </dl>
+              <div className="mt-3 flex items-start justify-between gap-3">
+                <dl className="space-y-1 text-[13px] text-muted">
+                  <div>
+                    <dt className="inline">Chênh thế giới </dt>
+                    <dd className="inline font-medium text-foreground">
+                      {dataReady && hasPrices(product)
+                        ? formatPercent(product.premiumSellPct)
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline">Chênh mua–bán </dt>
+                    <dd className="inline font-medium text-foreground">
+                      {hasPrices(product) ? formatVnd(product.spreadAbsVnd) : "—"}
+                    </dd>
+                  </div>
+                </dl>
+                <ScoreValue product={product} ready={dataReady} />
+              </div>
             </Link>
           </article>
         ))}
       </div>
 
       <div className="research-card hidden max-h-[48rem] overflow-auto rounded-lg md:block">
-        <Table className="table-sticky-header">
+        <Table className="table-sticky-header public-table">
           <thead>
             <tr>
               <Th>Sản phẩm</Th>
+              <Th className="text-right">Mua vào</Th>
               <Th className="text-right">Bán ra</Th>
               <Th className="text-right">
                 <MetricLabel
-                  label="Premium"
+                  label="Chênh thế giới"
                   description="Mức giá bán trong nước cao hoặc thấp hơn giá thế giới quy đổi."
                 />
               </Th>
               <Th className="text-right">
-                <MetricLabel label="Spread" description="Chênh lệch giữa giá mua vào và bán ra." />
+                <MetricLabel
+                  label="Chênh mua–bán"
+                  description="Chênh lệch giữa giá mua vào và bán ra."
+                />
               </Th>
               <Th className="text-right">
                 <MetricLabel
@@ -101,6 +132,7 @@ export function ProductTable({ products }: { products: MarketSummaryProduct[]; a
               <ProductRow
                 key={product.code}
                 product={product}
+                ready={dataReady}
                 onSelect={() => router.push(`/gold/${product.code}`)}
               />
             ))}
@@ -113,10 +145,12 @@ export function ProductTable({ products }: { products: MarketSummaryProduct[]; a
 
 function ProductRow({
   product,
-  onSelect
+  onSelect,
+  ready
 }: {
   product: MarketSummaryProduct;
   onSelect: () => void;
+  ready: boolean;
 }) {
   return (
     <tr onClick={onSelect} className="cursor-pointer transition-colors hover:bg-white/[0.045]">
@@ -139,18 +173,28 @@ function ProductRow({
       </Td>
       <Td className="text-right">
         <PriceWithChange
+          price={product.buyPrice}
+          previousClose={product.previousDayClose?.buyPriceVnd}
+        />
+      </Td>
+      <Td className="text-right">
+        <PriceWithChange
           price={product.sellPrice}
           previousClose={product.previousDayClose?.sellPriceVnd}
         />
       </Td>
       <Td className="text-right">
-        <MetricValue value={product.premiumSellPct} />
+        {ready && hasPrices(product) ? <MetricValue value={product.premiumSellPct} /> : "—"}
       </Td>
       <Td className="text-right">
-        <SpreadValue amount={product.spreadAbsVnd} percent={product.spreadPct} align="right" />
+        {hasPrices(product) ? (
+          <SpreadValue amount={product.spreadAbsVnd} percent={product.spreadPct} align="right" />
+        ) : (
+          "—"
+        )}
       </Td>
       <Td className="text-right">
-        <ScoreValue product={product} />
+        <ScoreValue product={product} ready={ready} />
       </Td>
     </tr>
   );
@@ -169,10 +213,8 @@ function NavigationMark() {
 
 function ProductMetric({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="metric-panel min-w-0 rounded-md px-2.5 py-2">
-      <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">
-        {label}
-      </dt>
+    <div className="min-w-0">
+      <dt className="text-[13px] font-medium text-muted">{label}</dt>
       <dd className="mt-1 break-words font-semibold text-foreground">{value}</dd>
     </div>
   );
@@ -185,6 +227,7 @@ function PriceWithChange({
   price: number;
   previousClose: number | undefined;
 }) {
+  if (!Number.isFinite(price) || price <= 0) return <span>—</span>;
   const hasPreviousClose = typeof previousClose === "number" && Number.isFinite(previousClose);
   const change = hasPreviousClose ? price - previousClose : 0;
   const isUp = change > 0;
@@ -196,7 +239,7 @@ function PriceWithChange({
       <div className="font-semibold text-foreground">{formatVnd(price)}</div>
       {hasPreviousClose && change !== 0 ? (
         <div
-          className={`mt-1 inline-flex items-center justify-end gap-0.5 text-[11px] font-medium ${color}`}
+          className={`mt-1 inline-flex items-center justify-end gap-0.5 text-[13px] font-medium ${color}`}
         >
           <Icon className="h-3 w-3" aria-hidden />
           {`${isUp ? "+" : "−"}${formatVnd(Math.abs(change))}`}
@@ -222,15 +265,26 @@ function SpreadValue({
   return (
     <div className={align === "right" ? "text-right" : ""}>
       <div className="font-semibold text-foreground">{formatVnd(amount)}</div>
-      <div className="mt-0.5 text-[11px] font-medium text-muted">{formatPercent(percent)}</div>
+      <div className="mt-0.5 text-[13px] font-medium text-muted">{formatPercent(percent)}</div>
     </div>
   );
 }
 
-function ScoreValue({ product }: { product: MarketSummaryProduct }) {
+function hasPrices(product: MarketSummaryProduct) {
+  return (
+    Number.isFinite(product.buyPrice) &&
+    product.buyPrice > 0 &&
+    Number.isFinite(product.sellPrice) &&
+    product.sellPrice > 0
+  );
+}
+
+function ScoreValue({ product, ready }: { product: MarketSummaryProduct; ready: boolean }) {
+  if (!ready || !hasPrices(product) || !Number.isFinite(product.score))
+    return <span className="text-[13px] text-muted">Chưa đủ dữ liệu</span>;
   return (
     <div className="flex flex-col items-start gap-1.5 md:items-end">
-      <div className="font-semibold text-foreground">{product.score}/100</div>
+      <div className="font-semibold text-gold">{product.score}/100</div>
       <SignalBadge signal={product.signal} compact />
     </div>
   );

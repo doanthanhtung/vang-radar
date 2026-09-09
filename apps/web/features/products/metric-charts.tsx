@@ -30,12 +30,12 @@ type ChartPoint = {
 type SeriesKey = "sell" | "premium" | "spread";
 
 const CHART_COLORS: Record<SeriesKey, string> = {
-  sell: "#facc15",
-  premium: "#22c55e",
-  spread: "#f97316"
+  sell: "#d9b159",
+  premium: "#6ee7b7",
+  spread: "#fdba74"
 };
-const CHART_GRID = "#334155";
-const CHART_TEXT = "#94a3b8";
+const CHART_GRID = "#29364a";
+const CHART_TEXT = "#adb8c8";
 const VIETNAM_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
 function toNumber(value: number | string): number {
@@ -178,18 +178,8 @@ export function MetricCharts({
   const typicalSpreadAmount = spreadAmounts.length ? quantile(spreadAmounts, 0.5) : null;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <HistorySummaryTable
-        days={points.length}
-        summaryLabel={summaryLabel}
-        expectedDays={expectedDays}
-        premiumStats={premiumStats}
-        spreadStats={spreadStats}
-        currentSpreadAmount={latest.spreadAbs}
-        typicalSpreadAmount={typicalSpreadAmount}
-      />
-
-      <section className="overflow-hidden rounded-lg border border-border bg-panel shadow-panel">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-panel lg:col-span-2">
         <ChartHeader
           title="Giá bán ra"
           stats={[
@@ -204,7 +194,11 @@ export function MetricCharts({
           aria-label={`Biểu đồ giá bán ra ${summaryLabel}. Hiện tại ${formatVnd(latest.sell)}.`}
         >
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={points} margin={{ top: 10, right: 10, bottom: 2, left: 0 }}>
+            <AreaChart
+              accessibilityLayer
+              data={points}
+              margin={{ top: 10, right: 10, bottom: 2, left: 0 }}
+            >
               <defs>
                 <linearGradient id="sellGradient" x1="0" x2="0" y1="0" y2="1">
                   <stop offset="0%" stopColor={CHART_COLORS.sell} stopOpacity={0.22} />
@@ -214,15 +208,16 @@ export function MetricCharts({
               <CartesianGrid stroke={CHART_GRID} strokeDasharray="4 6" vertical={false} />
               <XAxis
                 dataKey="dateLabel"
+                padding={{ left: 8, right: 24 }}
                 minTickGap={28}
-                tick={{ fill: CHART_TEXT, fontSize: 11 }}
+                tick={{ fill: CHART_TEXT, fontSize: 12 }}
                 tickLine={false}
                 axisLine={{ stroke: CHART_GRID }}
               />
               <YAxis
                 domain={priceDomain}
                 tickFormatter={(value) => compactVnd(Number(value))}
-                tick={{ fill: CHART_TEXT, fontSize: 11 }}
+                tick={{ fill: CHART_TEXT, fontSize: 12 }}
                 tickLine={false}
                 axisLine={false}
                 width={58}
@@ -232,6 +227,7 @@ export function MetricCharts({
                 cursor={{ stroke: CHART_TEXT, strokeDasharray: "4 4" }}
               />
               <Area
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="sell"
                 name="Giá bán ra"
@@ -246,7 +242,7 @@ export function MetricCharts({
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-border bg-panel shadow-panel">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-panel">
         <ChartHeader
           title="Premium so với vàng thế giới"
           description="Đường xanh là premium từng ngày; đường tham chiếu cho thấy mức thường gặp."
@@ -257,7 +253,11 @@ export function MetricCharts({
           aria-label={`Biểu đồ premium ${summaryLabel}. Hiện tại ${formatPercent(latest.premium)}.`}
         >
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={points} margin={{ top: 10, right: 10, bottom: 2, left: 0 }}>
+            <LineChart
+              accessibilityLayer
+              data={points}
+              margin={{ top: 10, right: 10, bottom: 2, left: 0 }}
+            >
               <CartesianGrid stroke={CHART_GRID} strokeDasharray="4 6" vertical={false} />
               <ReferenceLine y={0} stroke={CHART_TEXT} strokeDasharray="3 5" />
               <ReferenceLine
@@ -268,15 +268,16 @@ export function MetricCharts({
               />
               <XAxis
                 dataKey="dateLabel"
+                padding={{ left: 8, right: 24 }}
                 minTickGap={28}
-                tick={{ fill: CHART_TEXT, fontSize: 11 }}
+                tick={{ fill: CHART_TEXT, fontSize: 12 }}
                 tickLine={false}
                 axisLine={{ stroke: CHART_GRID }}
               />
               <YAxis
                 domain={premiumDomain}
                 tickFormatter={(value) => compactPercent(Number(value))}
-                tick={{ fill: CHART_TEXT, fontSize: 11 }}
+                tick={{ fill: CHART_TEXT, fontSize: 12 }}
                 tickLine={false}
                 axisLine={false}
                 width={48}
@@ -286,6 +287,7 @@ export function MetricCharts({
                 cursor={{ stroke: CHART_TEXT, strokeDasharray: "4 4" }}
               />
               <Line
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="premium"
                 name="Premium"
@@ -299,18 +301,22 @@ export function MetricCharts({
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-border bg-panel shadow-panel">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-panel">
         <ChartHeader
           title="Spread mua bán"
           description="Đường cam là spread từng ngày; đường tham chiếu cho thấy mức thường gặp."
         />
         <div
-          className="h-60 px-1 pb-3 pt-2 sm:h-[300px] sm:px-4 sm:pb-4"
+          className="h-60 px-1 pb-3 pt-2 sm:h-[320px] sm:px-4 sm:pb-4"
           role="img"
           aria-label={`Biểu đồ spread ${summaryLabel}. Hiện tại ${formatPercent(latest.spread)}.`}
         >
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={points} margin={{ top: 10, right: 10, bottom: 2, left: 0 }}>
+            <LineChart
+              accessibilityLayer
+              data={points}
+              margin={{ top: 10, right: 10, bottom: 2, left: 0 }}
+            >
               <CartesianGrid stroke={CHART_GRID} strokeDasharray="4 6" vertical={false} />
               <ReferenceLine
                 y={spreadStats.median}
@@ -320,15 +326,16 @@ export function MetricCharts({
               />
               <XAxis
                 dataKey="dateLabel"
+                padding={{ left: 8, right: 24 }}
                 minTickGap={28}
-                tick={{ fill: CHART_TEXT, fontSize: 11 }}
+                tick={{ fill: CHART_TEXT, fontSize: 12 }}
                 tickLine={false}
                 axisLine={{ stroke: CHART_GRID }}
               />
               <YAxis
                 domain={spreadDomain}
                 tickFormatter={(value) => compactPercent(Number(value))}
-                tick={{ fill: CHART_TEXT, fontSize: 11 }}
+                tick={{ fill: CHART_TEXT, fontSize: 12 }}
                 tickLine={false}
                 axisLine={false}
                 width={48}
@@ -338,6 +345,7 @@ export function MetricCharts({
                 cursor={{ stroke: CHART_TEXT, strokeDasharray: "4 4" }}
               />
               <Line
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="spread"
                 name="Spread"
@@ -350,6 +358,17 @@ export function MetricCharts({
           </ResponsiveContainer>
         </div>
       </section>
+      <div className="min-w-0 lg:col-span-2">
+        <HistorySummaryTable
+          days={points.length}
+          summaryLabel={summaryLabel}
+          expectedDays={expectedDays}
+          premiumStats={premiumStats}
+          spreadStats={spreadStats}
+          currentSpreadAmount={latest.spreadAbs}
+          typicalSpreadAmount={typicalSpreadAmount}
+        />
+      </div>
     </div>
   );
 }
@@ -385,14 +404,14 @@ function ChartHeader({
         ) : null}
       </div>
       {stats?.length ? (
-        <dl className="grid grid-cols-3 gap-2 text-right text-xs sm:grid-cols-3 sm:gap-x-5 sm:gap-y-2 sm:text-sm">
+        <dl className="grid gap-2 text-sm sm:grid-cols-3 sm:gap-x-5">
           {stats.map((stat) => (
             <div
               key={`${stat.label}-${stat.value}`}
-              className="min-w-0 rounded-md bg-background/35 px-2 py-1.5 sm:bg-transparent sm:p-0"
+              className="flex min-w-0 justify-between gap-3 sm:block"
             >
-              <dt className="truncate text-[10px] text-muted sm:text-xs">{stat.label}</dt>
-              <dd className="mt-1 truncate font-medium text-foreground">{stat.value}</dd>
+              <dt className="text-[13px] text-muted">{stat.label}</dt>
+              <dd className="break-words font-medium text-foreground sm:mt-1">{stat.value}</dd>
             </div>
           ))}
         </dl>
@@ -449,7 +468,7 @@ function HistorySummaryTable({
   ];
 
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-panel shadow-panel">
+    <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-panel">
       <div className="border-b border-border px-3 py-3 sm:px-5 sm:py-4">
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
           Tóm tắt lịch sử {summaryLabel}
@@ -500,7 +519,7 @@ function HistorySummaryTable({
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
               <div className="min-w-0">
                 <h3 className="font-medium leading-tight text-foreground">{row.label}</h3>
-                <p className="mt-1 text-[11px] leading-4 text-muted">{row.note}</p>
+                <p className="mt-1 text-[13px] leading-4 text-muted">{row.note}</p>
               </div>
               <div
                 className={`whitespace-nowrap text-right text-lg font-semibold leading-none ${row.accent}`}
@@ -515,15 +534,15 @@ function HistorySummaryTable({
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
               <div className="rounded-md bg-background/30 px-2 py-1.5">
-                <dt className="text-[10px] text-muted">Thường gặp</dt>
+                <dt className="text-[13px] text-muted">Thường gặp</dt>
                 <dd className="mt-1 font-medium text-foreground">{row.typical}</dd>
               </div>
               <div className="rounded-md bg-background/30 px-2 py-1.5">
-                <dt className="text-[10px] text-muted">Đang ở mức nào?</dt>
+                <dt className="text-[13px] text-muted">Đang ở mức nào?</dt>
                 <dd className="mt-1 font-medium text-foreground">{row.position}</dd>
               </div>
               <div className="rounded-md bg-background/30 px-2 py-1.5">
-                <dt className="text-[10px] text-muted">So với mức thường gặp</dt>
+                <dt className="text-[13px] text-muted">So với mức thường gặp</dt>
                 <dd className="mt-1 font-medium text-foreground">{row.difference}</dd>
               </div>
             </dl>
@@ -582,13 +601,13 @@ function ChartTooltip({
       : null;
 
   return (
-    <div className="rounded-md border border-border bg-background px-3 py-2 text-sm shadow-panel">
+    <div className="max-w-[calc(100vw-48px)] rounded-md border border-border bg-background px-3 py-2 text-sm shadow-panel">
       <div className="mb-2 font-medium text-foreground">{point?.fullDate}</div>
       <div className="space-y-1">
         {(priceRows ?? payload).map((item) => (
           <div
             key={String("dataKey" in item ? item.dataKey : item.name)}
-            className="flex min-w-[180px] items-center justify-between gap-4"
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
           >
             <span className="flex items-center gap-2 text-muted">
               <span

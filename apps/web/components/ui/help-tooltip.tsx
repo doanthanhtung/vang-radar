@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleHelp } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 type TooltipPosition = {
@@ -14,6 +14,7 @@ export function HelpTooltip({ text, className }: { text: string; className?: str
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const id = useId();
   const popoverRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -23,8 +24,12 @@ export function HelpTooltip({ text, className }: { text: string; className?: str
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
+      const halfWidth = Math.min(256, window.innerWidth * 0.75) / 2;
       setPosition({
-        left: Math.max(12, Math.min(window.innerWidth - 12, rect.left + rect.width / 2)),
+        left: Math.max(
+          12 + halfWidth,
+          Math.min(window.innerWidth - 12 - halfWidth, rect.left + rect.width / 2)
+        ),
         top: rect.top > 150 ? rect.top - 8 : rect.bottom + 8,
         placement: rect.top > 150 ? "above" : "below"
       });
@@ -61,6 +66,7 @@ export function HelpTooltip({ text, className }: { text: string; className?: str
         type="button"
         aria-label={`Giải thích: ${text}`}
         aria-expanded={open}
+        aria-describedby={open ? id : undefined}
         className={`-m-1.5 inline-grid h-11 w-11 shrink-0 place-items-center rounded-md text-muted transition hover:bg-white/[0.06] hover:text-foreground ${className ?? ""}`}
         onClick={() => setOpen((current) => !current)}
       >
@@ -71,6 +77,7 @@ export function HelpTooltip({ text, className }: { text: string; className?: str
             <span
               ref={popoverRef}
               role="tooltip"
+              id={id}
               className="help-popover"
               style={{
                 left: position.left,

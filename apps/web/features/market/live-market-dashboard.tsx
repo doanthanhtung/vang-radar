@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Clock3, Database, Gauge, ShieldAlert } from "lucide-react";
+import { Clock3, ChevronDown, ArrowUpRight, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { HelpTooltip } from "../../components/ui/help-tooltip";
 import type { MarketSummary } from "../../lib/api-client";
@@ -28,6 +28,7 @@ import {
   enrichSummaryProducts,
   getVangDecision
 } from "../../lib/vang-score";
+import { formatDataTime } from "../../lib/display-time";
 import { ProductTable } from "./product-table";
 import { subscribeToSummaryStream } from "../../lib/summary-stream";
 
@@ -38,6 +39,11 @@ type FactorHistoryFormat = "usd" | "vnd" | "money" | "percent" | "index";
 
 export function LiveMarketDashboard({ initialSummary }: { initialSummary: MarketSummary }) {
   const [summary, setSummary] = useState(initialSummary);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [expandedFactor, setExpandedFactor] = useState<ExpandedFactor | null>(null);
   const [factorHistory, setFactorHistory] = useState<
     Partial<Record<ExpandedFactor, FactorHistoryPoint[]>>
@@ -97,8 +103,17 @@ export function LiveMarketDashboard({ initialSummary }: { initialSummary: Market
   );
   const priceGap = averageSell - summary.world.worldVndPerLuong;
   const isDataReady =
-    summary.products.length > 0 && summary.world.xauUsdPerOz > 0 && summary.world.usdVnd > 0;
-  const isStale = Date.now() - new Date(summary.time).getTime() > STALE_AFTER_MS;
+    summary.products.length > 0 &&
+    [summary.world.xauUsdPerOz, summary.world.usdVnd, summary.world.worldVndPerLuong].every(
+      (value) => Number.isFinite(value) && value > 0
+    ) &&
+    liveProducts.every(
+      (product) =>
+        [product.buyPrice, product.sellPrice].every(
+          (value) => Number.isFinite(value) && value > 0
+        ) && Number.isFinite(product.score)
+    );
+  const isStale = now.getTime() - new Date(summary.time).getTime() > STALE_AFTER_MS;
   const decision = getVangDecision(isDataReady, vangScore, priceGap, averagePremium);
   const todayKey = useMemo(() => toVietnamDateKey(summary.time), [summary.time]);
 
@@ -197,79 +212,97 @@ export function LiveMarketDashboard({ initialSummary }: { initialSummary: Market
 
   return (
     <main id="main-content" tabIndex={-1} className="pb-12">
-      <section className="dashboard-visual">
-        <div className="mx-auto max-w-7xl px-4 pb-14 pt-7 text-white sm:pb-12 sm:pt-8 md:pb-14 md:pt-12">
-          <div className="max-w-4xl">
-            <div className="inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/70">
-              <Activity className="h-3.5 w-3.5 text-gold" aria-hidden />
-              Dashboard nghiên cứu giá vàng
-            </div>
-            <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-4">
-              <h1 className="text-[2.15rem] font-semibold leading-[0.98] tracking-[-0.035em] text-foreground sm:text-4xl md:text-6xl">
-                {decision.title}
-              </h1>
-              <div className="flex items-center gap-2 rounded-md border border-gold/25 bg-gold/[0.08] px-3 py-2">
-                <span className="text-xs font-medium text-muted">VangScore</span>
-                <strong className="text-xl font-semibold tracking-tight text-gold">
-                  {decision.score === null ? "—" : decision.score}
-                  <span className="ml-1 text-xs font-medium text-muted">/100</span>
-                </strong>
+      <section className="page-container pt-6 sm:pt-10">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">
+            Thị trường vàng hôm nay
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock3 className="h-3.5 w-3.5" aria-hidden />
+              {isDataReady ? (
+                <>
+                  Cập nhật{" "}
+                  <time dateTime={summary.time} suppressHydrationWarning>
+                    {formatDataTime(summary.time, now)}
+                  </time>
+                </>
+              ) : (
+                "Đang chờ dữ liệu"
+              )}
+            </span>
+            {isStale && isDataReady ? (
+              <span className="inline-flex items-center gap-1 text-amber-200">
+                <ShieldAlert className="h-4 w-4" aria-hidden />
+                Dữ liệu có thể chưa mới
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <div className="research-card p-4 sm:p-6">
+          <div className="grid gap-4 sm:grid-cols-[200px_1fr] sm:items-center sm:gap-8">
+            <div className="flex items-center justify-between gap-4 sm:block sm:border-r sm:border-border sm:pr-6">
+              <div className="flex items-center gap-1 text-sm font-medium text-muted">
+                VangScore
                 <HelpTooltip text="VangScore là trung bình điểm tín hiệu của các sản phẩm (0–100). Điểm càng cao nghĩa là điều kiện mua hiện tại càng thuận lợi." />
               </div>
+              <div
+                className="flex items-baseline gap-1.5 text-gold"
+                aria-label={`VangScore ${decision.score ?? "chưa có dữ liệu"}`}
+              >
+                <strong className="text-5xl font-semibold leading-none tracking-tight sm:text-6xl">
+                  {decision.score ?? "—"}
+                </strong>
+                <span className="text-base text-muted">/100</span>
+              </div>
             </div>
-            <p className="mt-5 max-w-2xl text-pretty text-base leading-7 text-slate-200 md:text-lg">
-              {isDataReady ? decision.action : decision.reason}
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2 text-xs text-slate-300">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-slate-950/35 px-2.5 py-1.5">
-                <Clock3 className="h-3.5 w-3.5 text-gold" aria-hidden />
-                Cập nhật {formatVietnamTime(summary.time)}
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-slate-950/35 px-2.5 py-1.5">
-                <Database className="h-3.5 w-3.5 text-gold" aria-hidden />
-                {liveProducts.length} sản phẩm theo dõi
-              </span>
-              {isStale ? (
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/30 bg-amber-300/10 px-2.5 py-1.5 text-amber-100">
-                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
-                  Dữ liệu có thể chưa mới
-                </span>
-              ) : null}
+            <div>
+              <h2 className="text-xl font-semibold text-gold sm:text-2xl">{decision.title}</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground sm:text-base">
+                {isDataReady ? decision.action : decision.reason}
+              </p>
             </div>
-            <div className="mt-6 grid max-w-3xl grid-cols-2 gap-2 sm:grid-cols-3">
-              <SummaryMetric label="Chênh lệch" value={formatVndSafe(priceGap)} tone="warn" />
-              <SummaryMetric label="Premium TB" value={formatPercent(averagePremium)} tone="warn" />
-              <SummaryMetric
-                label="Spread TB"
-                value={formatVndSafe(averageSpreadAbs)}
-                meta={formatPercent(averageSpread)}
-                className="col-span-2 sm:col-span-1"
-              />
-            </div>
+          </div>
+          <div className="summary-metrics mt-5 border-t border-border pt-4">
+            <SummaryMetric
+              label="Chênh với thế giới"
+              value={isDataReady ? formatVndSafe(priceGap) : "—"}
+              meta="Bình quân / lượng"
+            />
+            <SummaryMetric
+              label="Chênh lệch (%)"
+              value={isDataReady ? formatPercent(averagePremium) : "—"}
+              meta="Premium bình quân"
+            />
+            <SummaryMetric
+              label="Chênh mua–bán"
+              value={isDataReady ? formatVndSafe(averageSpreadAbs) : "—"}
+              meta={isDataReady ? `${formatPercent(averageSpread)} · bình quân` : "Chưa đủ dữ liệu"}
+            />
           </div>
         </div>
       </section>
 
-      <section className="relative z-10 mx-auto max-w-7xl px-4 pb-6 pt-6">
-        <div className="mb-4 flex flex-col gap-1 px-1 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            Bảng so sánh sản phẩm
-          </h2>
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-xs text-muted">
-            <Gauge className="h-3.5 w-3.5 text-gold" aria-hidden />
-            Sắp xếp theo điểm từ cao xuống
-          </span>
+      <section className="page-container pb-6 pt-6 sm:pt-8">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+              So sánh sản phẩm
+            </h2>
+            <p className="mt-1 text-[13px] text-muted">Đơn vị: đồng/lượng</p>
+          </div>
+          <span className="text-[13px] text-muted">Điểm cao đến thấp</span>
         </div>
-        <ProductTable products={liveProducts} asOf={summary.time} />
+        <ProductTable products={liveProducts} asOf={summary.time} dataReady={isDataReady} />
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 pb-6 pt-2">
+      <section className="page-container pb-6 pt-2">
         <Card>
           <CardHeader className="flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-end sm:justify-between">
             <CardTitle>Bối cảnh thị trường</CardTitle>
           </CardHeader>
           <CardContent className="p-4">
-            <div className="grid grid-cols-3 gap-2 text-sm lg:gap-3">
+            <div className="grid gap-3 text-sm sm:grid-cols-3">
               <IndicatorFactor
                 label="XAU/USD"
                 value={
@@ -319,6 +352,35 @@ export function LiveMarketDashboard({ initialSummary }: { initialSummary: Market
           </CardContent>
         </Card>
       </section>
+      <section className="page-container pb-4">
+        <details className="score-explainer border-y border-border py-1">
+          <summary className="text-sm font-semibold">VangScore được hiểu như thế nào?</summary>
+          <div className="grid gap-5 pb-5 pt-2 text-sm leading-6 text-muted sm:grid-cols-3">
+            <div>
+              <h3 className="mb-1 font-medium text-foreground">Điểm số 0–100</h3>
+              <p>
+                VangScore là trung bình điểm tín hiệu của các sản phẩm được theo dõi, làm tròn đến
+                số nguyên. Điểm càng cao, điều kiện mua hiện tại càng thuận lợi theo mô hình; đây
+                không phải xác suất sinh lời.
+              </p>
+            </div>
+            <div>
+              <h3 className="mb-1 font-medium text-foreground">Chênh với thế giới (premium)</h3>
+              <p>
+                Mức giá vàng trong nước cao hoặc thấp hơn giá thế giới quy đổi. Chỉ số phần trăm
+                trên tổng quan là bình quân premium bán ra của các sản phẩm.
+              </p>
+            </div>
+            <div>
+              <h3 className="mb-1 font-medium text-foreground">Chênh mua–bán (spread)</h3>
+              <p>
+                Khoảng cách giữa giá bán ra và mua vào của thương hiệu, tính bằng đồng hoặc phần
+                trăm giá bán. Xem cả chênh lệch và tín hiệu từng sản phẩm khi so sánh.
+              </p>
+            </div>
+          </div>
+        </details>
+      </section>
     </main>
   );
 }
@@ -337,20 +399,18 @@ function SummaryMetric({
   tone?: "default" | "warn";
 }) {
   return (
-    <div className={cn("metric-panel rounded-md px-3 py-2.5", className)}>
-      <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
-        {label}
-      </div>
+    <div className={cn("min-w-0", className)}>
+      <div className="text-[13px] font-medium text-muted">{label}</div>
       <div
         className={cn(
-          "mt-1 truncate text-sm font-semibold text-foreground",
+          "mt-1 break-words text-sm font-semibold text-foreground sm:text-lg",
           tone === "warn" && "text-gold"
         )}
         title={value}
       >
         {value}
       </div>
-      {meta ? <div className="mt-0.5 text-[11px] font-medium text-muted">{meta}</div> : null}
+      {meta ? <div className="mt-0.5 text-[13px] text-muted">{meta}</div> : null}
     </div>
   );
 }
@@ -438,22 +498,28 @@ function IndicatorFactor({
       onClick={onToggle}
       aria-expanded={expanded}
       className={cn(
-        "metric-panel min-w-0 min-h-[5.75rem] rounded-md p-2 text-left transition duration-200 hover:border-gold/30 hover:bg-white/[0.05] active:scale-[0.98] sm:min-h-[6.25rem] sm:rounded-lg sm:p-3 lg:min-h-[7.25rem]",
+        "metric-panel min-w-0 rounded-md p-3 text-left transition duration-200 hover:border-gold/50 hover:bg-white/[0.03]",
         expanded && "border-gold/45 bg-gold/[0.06]"
       )}
     >
-      <div className="truncate text-[10px] font-semibold uppercase tracking-[0.06em] text-muted sm:text-xs sm:normal-case sm:tracking-normal">
-        {label}
-      </div>
+      <div className="truncate text-[13px] font-medium text-muted">{label}</div>
       <div
-        className="mt-1.5 truncate text-[clamp(0.88rem,4vw,1.125rem)] font-semibold tracking-tight text-foreground sm:mt-2 sm:text-xl lg:text-2xl"
+        className="mt-1 break-words text-xl font-semibold tracking-tight text-foreground"
         title={value}
       >
         {value}
       </div>
-      {meta ? <div className="mt-0.5 text-[11px] font-medium text-muted">{meta}</div> : null}
-      <div className="mt-1.5 sm:mt-2 lg:mt-3">
+      {meta ? <div className="mt-0.5 text-[13px] text-muted">{meta}</div> : null}
+      <div className="mt-2 flex items-center justify-between gap-2">
         <FactorDeltaBadge delta={delta} format={format} />
+        <span className="inline-flex items-center gap-1 text-[13px] text-muted">
+          {expanded ? "Thu gọn" : "Xem lịch sử"}
+          {expanded ? (
+            <ChevronDown className="h-4 w-4" aria-hidden />
+          ) : (
+            <ArrowUpRight className="h-4 w-4" aria-hidden />
+          )}
+        </span>
       </div>
     </button>
   );
@@ -623,15 +689,6 @@ function FactorSparkline({ points }: { points: FactorHistoryPoint[] }) {
     </div>
   );
 }
-function formatVietnamTime(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Ho_Chi_Minh"
-  }).format(new Date(value));
-}
-
 function formatVndSafe(value: number): string {
-  return Number.isFinite(value) && value !== 0 ? formatVnd(value) : "—";
+  return Number.isFinite(value) ? formatVnd(value) : "—";
 }
