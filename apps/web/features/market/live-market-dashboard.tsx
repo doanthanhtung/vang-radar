@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Clock3, ChevronDown, ArrowUpRight, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { HelpTooltip } from "../../components/ui/help-tooltip";
+import { MobileDisclosure } from "../../components/ui/mobile-disclosure";
 import type { MarketSummary } from "../../lib/api-client";
 import {
   getApiUrl,
@@ -213,8 +214,8 @@ export function LiveMarketDashboard({ initialSummary }: { initialSummary: Market
   return (
     <main id="main-content" tabIndex={-1} className="pb-12">
       <section className="page-container pt-6 sm:pt-10">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 sm:mb-4">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-[32px]">
             Thị trường vàng hôm nay
           </h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
@@ -239,8 +240,8 @@ export function LiveMarketDashboard({ initialSummary }: { initialSummary: Market
             ) : null}
           </div>
         </div>
-        <div className="research-card p-4 sm:p-6">
-          <div className="grid gap-4 sm:grid-cols-[200px_1fr] sm:items-center sm:gap-8">
+        <div className="research-card p-5 sm:p-6">
+          <div className="grid gap-6 sm:grid-cols-[200px_1fr] sm:items-center sm:gap-8">
             <div className="flex items-center justify-between gap-4 sm:block sm:border-r sm:border-border sm:pr-6">
               <div className="flex items-center gap-1 text-sm font-medium text-muted">
                 VangScore
@@ -263,27 +264,31 @@ export function LiveMarketDashboard({ initialSummary }: { initialSummary: Market
               </p>
             </div>
           </div>
-          <div className="summary-metrics mt-5 border-t border-border pt-4">
-            <SummaryMetric
-              label="Chênh với thế giới"
-              value={isDataReady ? formatVndSafe(priceGap) : "—"}
-              meta="Bình quân / lượng"
-            />
-            <SummaryMetric
-              label="Chênh lệch (%)"
-              value={isDataReady ? formatPercent(averagePremium) : "—"}
-              meta="Premium bình quân"
-            />
-            <SummaryMetric
-              label="Chênh mua–bán"
-              value={isDataReady ? formatVndSafe(averageSpreadAbs) : "—"}
-              meta={isDataReady ? `${formatPercent(averageSpread)} · bình quân` : "Chưa đủ dữ liệu"}
-            />
-          </div>
+          <MobileDisclosure title="Xem chỉ số thị trường">
+            <div className="summary-metrics pt-4 sm:mt-5 sm:border-t sm:border-border">
+              <SummaryMetric
+                label="Chênh với thế giới"
+                value={isDataReady ? formatVndSafe(priceGap) : "—"}
+                meta="Bình quân / lượng"
+              />
+              <SummaryMetric
+                label="Chênh lệch (%)"
+                value={isDataReady ? formatPercent(averagePremium) : "—"}
+                meta="Premium bình quân"
+              />
+              <SummaryMetric
+                label="Chênh mua–bán"
+                value={isDataReady ? formatVndSafe(averageSpreadAbs) : "—"}
+                meta={
+                  isDataReady ? `${formatPercent(averageSpread)} · bình quân` : "Chưa đủ dữ liệu"
+                }
+              />
+            </div>
+          </MobileDisclosure>
         </div>
       </section>
 
-      <section className="page-container pb-6 pt-6 sm:pt-8">
+      <section className="page-container pb-8 pt-8 sm:pb-6">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-xl font-semibold tracking-tight text-foreground">
@@ -291,7 +296,7 @@ export function LiveMarketDashboard({ initialSummary }: { initialSummary: Market
             </h2>
             <p className="mt-1 text-[13px] text-muted">Đơn vị: đồng/lượng</p>
           </div>
-          <span className="text-[13px] text-muted">Điểm cao đến thấp</span>
+          <span className="hidden text-[13px] text-muted sm:inline">Điểm cao đến thấp</span>
         </div>
         <ProductTable products={liveProducts} asOf={summary.time} dataReady={isDataReady} />
       </section>

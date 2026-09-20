@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -38,64 +38,87 @@ export function ProductTable({
 
   return (
     <>
-      <div className="space-y-3 md:hidden">
+      <div className="space-y-4 md:hidden">
         {rankedProducts.map((product) => (
           <article key={product.code} className="research-card overflow-hidden rounded-lg">
             <Link
               href={`/gold/${product.code}`}
               prefetch={false}
               aria-label={`Phân tích 180 ngày ${product.name}`}
-              className="block w-full p-3.5 text-left transition duration-200 hover:bg-white/[0.04] active:scale-[0.995]"
+              className="block w-full p-5 text-left transition-colors hover:bg-white/[0.04]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-base font-semibold tracking-tight text-foreground">
                     {product.name}
                   </div>
-                  <div className="mt-1 text-[13px] text-muted">{product.brand}</div>
                 </div>
-                <NavigationMark />
+                <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted" aria-hidden />
               </div>
-              <dl className="mt-4 grid grid-cols-2 gap-3 border-b border-border pb-4 text-sm">
+              <div className="mt-3">
+                <ScoreValue product={product} ready={dataReady} compact />
+              </div>
+              <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
                 <ProductMetric
                   label="Mua vào"
                   value={
-                    <PriceWithChange
-                      price={product.buyPrice}
-                      previousClose={product.previousDayClose?.buyPriceVnd}
-                    />
+                    Number.isFinite(product.buyPrice) && product.buyPrice > 0
+                      ? formatVnd(product.buyPrice)
+                      : "—"
                   }
                 />
                 <ProductMetric
                   label="Bán ra"
                   value={
-                    <PriceWithChange
-                      price={product.sellPrice}
-                      previousClose={product.previousDayClose?.sellPriceVnd}
-                    />
+                    Number.isFinite(product.sellPrice) && product.sellPrice > 0
+                      ? formatVnd(product.sellPrice)
+                      : "—"
                   }
                 />
               </dl>
-              <div className="mt-3 flex items-start justify-between gap-3">
-                <dl className="space-y-1 text-[13px] text-muted">
-                  <div>
-                    <dt className="inline">Chênh thế giới </dt>
-                    <dd className="inline font-medium text-foreground">
-                      {dataReady && hasPrices(product)
-                        ? formatPercent(product.premiumSellPct)
-                        : "—"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="inline">Chênh mua–bán </dt>
-                    <dd className="inline font-medium text-foreground">
-                      {hasPrices(product) ? formatVnd(product.spreadAbsVnd) : "—"}
-                    </dd>
-                  </div>
-                </dl>
-                <ScoreValue product={product} ready={dataReady} />
-              </div>
             </Link>
+            <details className="group mx-5 border-t border-border">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-3 text-[13px] text-muted [&::-webkit-details-marker]:hidden">
+                Chi tiết giá
+                <ChevronDown className="h-4 w-4 shrink-0 group-open:rotate-180" aria-hidden />
+              </summary>
+              <dl className="space-y-4 pb-5 text-[13px] text-muted">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt>Chênh thế giới</dt>
+                  <dd className="font-medium text-foreground">
+                    {dataReady && hasPrices(product) ? formatPercent(product.premiumSellPct) : "—"}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt>Chênh mua–bán</dt>
+                  <dd className="font-medium text-foreground">
+                    {hasPrices(product) ? formatVnd(product.spreadAbsVnd) : "—"}
+                  </dd>
+                </div>
+                {product.previousDayClose ? (
+                  <div className="grid grid-cols-2 gap-4 border-t border-border pt-4">
+                    <ProductMetric
+                      label="Mua vào so với hôm trước"
+                      value={
+                        <PriceWithChange
+                          price={product.buyPrice}
+                          previousClose={product.previousDayClose.buyPriceVnd}
+                        />
+                      }
+                    />
+                    <ProductMetric
+                      label="Bán ra so với hôm trước"
+                      value={
+                        <PriceWithChange
+                          price={product.sellPrice}
+                          previousClose={product.previousDayClose.sellPriceVnd}
+                        />
+                      }
+                    />
+                  </div>
+                ) : null}
+              </dl>
+            </details>
           </article>
         ))}
       </div>
@@ -279,11 +302,25 @@ function hasPrices(product: MarketSummaryProduct) {
   );
 }
 
-function ScoreValue({ product, ready }: { product: MarketSummaryProduct; ready: boolean }) {
+function ScoreValue({
+  product,
+  ready,
+  compact = false
+}: {
+  product: MarketSummaryProduct;
+  ready: boolean;
+  compact?: boolean;
+}) {
   if (!ready || !hasPrices(product) || !Number.isFinite(product.score))
     return <span className="text-[13px] text-muted">Chưa đủ dữ liệu</span>;
   return (
-    <div className="flex flex-col items-start gap-1.5 md:items-end">
+    <div
+      className={
+        compact
+          ? "flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"
+          : "flex flex-col items-start gap-1.5 md:items-end"
+      }
+    >
       <div className="font-semibold text-gold">{product.score}/100</div>
       <SignalBadge signal={product.signal} compact />
     </div>
