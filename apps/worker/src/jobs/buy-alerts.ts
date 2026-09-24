@@ -39,13 +39,14 @@ type AlertCandidate = {
   spreadPct: number;
   score: number;
   transitionTime: Date;
-  level: "Premium giảm";
+  level: "Premium giảm" | "Premium percentile vượt 99%";
   reasons: string[];
 };
 
 type CurrentMetric = {
   domesticSellPriceVnd: unknown;
   premiumSellPct: unknown;
+  premiumPercentile180d?: unknown | null;
   spreadPct: unknown;
 };
 
@@ -57,6 +58,8 @@ export function applyCurrentMetricToAlertCandidate(
     ...candidate,
     sellPrice: Number(metric.domesticSellPriceVnd),
     premiumSellPct: Number(metric.premiumSellPct),
+    premiumPercentile:
+      metric.premiumPercentile180d == null ? null : Number(metric.premiumPercentile180d),
     spreadPct: Number(metric.spreadPct)
   };
 }
@@ -64,6 +67,11 @@ export function applyCurrentMetricToAlertCandidate(
 export type AlertEventSelection = AlertCandidate & {
   type: "PREMIUM_DROP";
   episode: number;
+  fingerprint: string;
+};
+
+export type PremiumHighAlertSelection = AlertCandidate & {
+  type: "PREMIUM_HIGH";
   fingerprint: string;
 };
 
@@ -94,13 +102,11 @@ async function sendBuyAlertsUnlocked(prisma: PrismaClient, redis?: Redis, snapsh
   const now = new Date();
   const pending = await findPendingAlertEvents(prisma, now, redis, snapshotId);
   if (pending.length === 0) return { sent: 0, skipped: "no_candidates" };
-  const subscribers = selectTemporaryAlertRecipients(
-    await prisma.notificationSubscriber.findMany({
-      where: { status: "active", buyAlertEnabled: true },
-      orderBy: { subscribedAt: "asc" },
-      select: { id: true, email: true, unsubscribeVersion: true }
-    })
-  );
+  const subscribers = await prisma.notificationSubscriber.findMany({
+    where: { status: "active", buyAlertEnabled: true },
+    orderBy: { subscribedAt: "asc" },
+    select: { id: true, email: true, unsubscribeVersion: true }
+  });
   if (subscribers.length === 0)
     return { sent: 0, skipped: "no_eligible_subscribers", candidates: pending.length };
 
@@ -113,6 +119,12 @@ async function sendBuyAlertsUnlocked(prisma: PrismaClient, redis?: Redis, snapsh
   let sent = 0;
   for (const subscriber of subscribers) {
     try {
+      const eligibleCandidates = pending.filter(
+        (candidate) =>
+          candidate.eventType === "PREMIUM_HIGH" || isUnlimitedAlertRecipient(subscriber.email)
+      );
+      if (eligibleCandidates.length === 0) continue;
+
       const deliveries = await prisma.buyAlertDelivery.findMany({
         where: { subscriberId: subscriber.id, sentAt: { gte: new Date(now.getTime() - DAY_MS) } },
         orderBy: { sentAt: "desc" },
@@ -130,12 +142,12 @@ async function sendBuyAlertsUnlocked(prisma: PrismaClient, redis?: Redis, snapsh
       const delivered = await prisma.buyAlertDelivery.findMany({
         where: {
           subscriberId: subscriber.id,
-          eventId: { in: pending.map((candidate) => candidate.eventId!) }
+          eventId: { in: eligibleCandidates.map((candidate) => candidate.eventId!) }
         },
         select: { eventId: true }
       });
       const deliveredIds = new Set(delivered.map((delivery) => delivery.eventId));
-      const selected = pending.filter(
+      const selected = eligibleCandidates.filter(
         (candidate) => candidate.eventId && !deliveredIds.has(candidate.eventId)
       );
       if (selected.length === 0) continue;
@@ -190,10 +202,9 @@ export function selectTemporaryAlertRecipients<T extends { email: string }>(subs
 export function deduplicateAlertCandidates(candidates: AlertCandidate[]): AlertCandidate[] {
   const latestByProduct = new Map<string, AlertCandidate>();
   for (const candidate of candidates) {
-    const key =
-      candidate.eventType === "PREMIUM_DROP"
-        ? `${candidate.code}:${candidate.eventType}:${candidate.episode ?? 0}`
-        : candidate.code;
+    const key = candidate.eventType
+      ? `${candidate.code}:${candidate.eventType}:${candidate.eventType === "PREMIUM_DROP" ? (candidate.episode ?? 0) : 0}`
+      : candidate.code;
     const existing = latestByProduct.get(key);
     if (!existing || candidate.transitionTime > existing.transitionTime) {
       latestByProduct.set(key, candidate);
@@ -356,6 +367,53 @@ export function selectPremiumDropAlertEvent(
   };
 }
 
+export function selectPremiumHighAlertEvent(
+  product: TransitionProduct,
+  now: Date
+): PremiumHighAlertSelection | null {
+  if (product.brand !== "DOJI") return null;
+
+  const metric = product.goldMetrics[0];
+  if (!metric || now.getTime() - metric.time.getTime() > FRESH_METRIC_MS) return null;
+
+  const percentile =
+    metric.premiumPercentile180d === null ? Number.NaN : Number(metric.premiumPercentile180d);
+  if (!Number.isFinite(percentile) || percentile <= 99) return null;
+
+  const previousMetric = product.goldMetrics[1];
+  if (previousMetric) {
+    const previousPercentile =
+      previousMetric.premiumPercentile180d === null
+        ? Number.NaN
+        : Number(previousMetric.premiumPercentile180d);
+    if (Number.isFinite(previousPercentile) && previousPercentile > 99) return null;
+  }
+
+  const premiumSellPct = Number(metric.premiumSellPct);
+  const sellPrice = Number(metric.domesticSellPriceVnd);
+  const spreadPct = Number(metric.spreadPct);
+  if (![premiumSellPct, sellPrice, spreadPct].every(Number.isFinite)) return null;
+
+  const formattedPercentile = percentile.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+
+  return {
+    code: product.code,
+    name: product.name,
+    brand: product.brand,
+    sellPrice,
+    premiumSellPct,
+    premiumPercentile: percentile,
+    spreadPct,
+    score: 0,
+    transitionTime: metric.time,
+    level: "Premium percentile vượt 99%",
+    reasons: [`Premium cao hơn ${formattedPercentile}% số ngày trong 180 ngày gần nhất.`],
+    eventType: "PREMIUM_HIGH",
+    type: "PREMIUM_HIGH",
+    fingerprint: `${product.code}:premium-high:${metric.time.toISOString()}`
+  };
+}
+
 async function findPendingAlertEvents(
   prisma: PrismaClient,
   now: Date,
@@ -365,11 +423,31 @@ async function findPendingAlertEvents(
   const products = await prisma.goldProduct.findMany({
     where: { isActive: true },
     include: {
-      goldMetrics: { orderBy: { time: "desc" }, take: 1 },
+      goldMetrics: { orderBy: { time: "desc" }, take: 2 },
       signalSnapshots: { orderBy: { time: "desc" }, take: 2 }
     }
   });
   for (const product of products) {
+    const highPremiumSelection = selectPremiumHighAlertEvent(product, now);
+    if (highPremiumSelection) {
+      await prisma.buyAlertEvent.upsert({
+        where: { fingerprint: highPremiumSelection.fingerprint },
+        update: {},
+        create: {
+          productId: product.id,
+          episode: 1,
+          type: highPremiumSelection.type,
+          fingerprint: highPremiumSelection.fingerprint,
+          occurredAt: highPremiumSelection.transitionTime,
+          score: highPremiumSelection.score,
+          premiumSellPct: highPremiumSelection.premiumSellPct,
+          spreadPct: highPremiumSelection.spreadPct,
+          sellPriceVnd: highPremiumSelection.sellPrice,
+          reasons: highPremiumSelection.reasons
+        }
+      });
+    }
+
     if (product.code === "DOJI_RING_9999") {
       const snapshotPremium = redis
         ? await loadPreviousTradingDayPremiumFromSnapshot(redis, product.code, now, snapshotId)
@@ -408,9 +486,9 @@ async function findPendingAlertEvents(
   }
   const events = await prisma.buyAlertEvent.findMany({
     where: {
-      type: "PREMIUM_DROP",
+      type: { in: ["PREMIUM_DROP", "PREMIUM_HIGH"] },
       occurredAt: { gte: new Date(now.getTime() - DAY_MS) },
-      product: { isActive: true }
+      product: { isActive: true, brand: "DOJI" }
     },
     include: {
       product: {
@@ -426,16 +504,20 @@ async function findPendingAlertEvents(
     .filter((event) => {
       const metric = event.product.goldMetrics[0];
       const signal = event.product.signalSnapshots[0];
-      return (
-        metric &&
-        signal &&
-        signal.signal === "BUY_DCA" &&
-        metric.time.getTime() === signal.time.getTime() &&
-        now.getTime() - metric.time.getTime() <= 15 * 60 * 1000
+      if (!metric || now.getTime() - metric.time.getTime() > FRESH_METRIC_MS) return false;
+      if (event.type === "PREMIUM_HIGH") {
+        const percentile =
+          metric.premiumPercentile180d === null ? Number.NaN : Number(metric.premiumPercentile180d);
+        return Number.isFinite(percentile) && percentile > 99;
+      }
+      return Boolean(
+        signal && signal.signal === "BUY_DCA" && metric.time.getTime() === signal.time.getTime()
       );
     })
-    .map((event) =>
-      applyCurrentMetricToAlertCandidate(
+    .map((event) => {
+      const metric = event.product.goldMetrics[0]!;
+      const isPremiumHigh = event.type === "PREMIUM_HIGH";
+      return applyCurrentMetricToAlertCandidate(
         {
           eventId: event.id,
           eventType: event.type,
@@ -447,14 +529,18 @@ async function findPendingAlertEvents(
           premiumSellPct: Number(event.premiumSellPct),
           premiumPercentile: null,
           spreadPct: Number(event.spreadPct),
-          score: Number(event.score),
+          score: isPremiumHigh ? 0 : Number(event.score),
           transitionTime: event.occurredAt,
-          level: "Premium giảm" as const,
-          reasons: Array.isArray(event.reasons) ? event.reasons.map(String).slice(0, 3) : []
+          level: isPremiumHigh ? "Premium percentile vượt 99%" : "Premium giảm",
+          reasons: isPremiumHigh
+            ? [`Premium percentile hiện tại vượt 99% trong 180 ngày gần nhất.`]
+            : Array.isArray(event.reasons)
+              ? event.reasons.map(String).slice(0, 3)
+              : []
         },
-        event.product.goldMetrics[0]!
-      )
-    );
+        metric
+      );
+    });
   return deduplicateAlertCandidates(candidates);
 }
 
@@ -484,27 +570,46 @@ async function createTransporter(): Promise<MailerTransport | null> {
 }
 
 function buildSubject(candidates: AlertCandidate[]): string {
+  const highPremiumCandidates = candidates.filter(
+    (candidate) => candidate.eventType === "PREMIUM_HIGH"
+  );
+  if (highPremiumCandidates.length === candidates.length) {
+    return candidates.length > 1
+      ? `VangScore: ${candidates.length} cảnh báo premium cao, cân nhắc chốt lời`
+      : `VangScore: ${candidates[0]?.name ?? "Vàng"} vượt percentile premium 99%`;
+  }
+  if (highPremiumCandidates.length > 0) {
+    return `VangScore: ${candidates.length} cảnh báo premium mới`;
+  }
   return candidates.length > 1
     ? `VangScore: ${candidates.length} cảnh báo premium DOJI mới`
     : `VangScore: DOJI premium giảm ít nhất ${((candidates[0]?.episode ?? 1) * 0.5).toLocaleString("vi-VN")} điểm %`;
 }
 
 function buildText(candidates: AlertCandidate[]): string {
-  const lines = [
-    "VangScore phát hiện premium DOJI giảm so với ngày giao dịch gần nhất và tín hiệu đang là BUY_DCA.",
-    "",
-    ...candidates.flatMap((candidate, index) => [
+  const lines = ["VangScore gửi cảnh báo tự động dựa trên dữ liệu premium DOJI.", ""];
+  for (const [index, candidate] of candidates.entries()) {
+    lines.push(
       `${index + 1}. ${candidate.name} (${candidate.brand})`,
       `Mức: ${candidate.level}`,
       `Giá bán: ${formatVnd(candidate.sellPrice)}`,
-      `Premium: ${formatPercent(candidate.premiumSellPct)}`,
-      `Mức giảm premium: ít nhất ${((candidate.episode ?? 1) * 0.5).toLocaleString("vi-VN")} điểm %`,
-      `Spread: ${formatPercent(candidate.spreadPct)}`,
-      `VangScore: ${candidate.score}`,
-      ""
-    ]),
-    DISCLAIMER
-  ];
+      `Premium: ${formatPercent(candidate.premiumSellPct)}`
+    );
+    if (candidate.eventType === "PREMIUM_HIGH") {
+      lines.push(
+        `Percentile premium 180 ngày: ${formatPercentile(candidate.premiumPercentile)}`,
+        "Tín hiệu tham khảo: cân nhắc bán hoặc chốt lời."
+      );
+    } else {
+      lines.push(
+        `Mức giảm premium: ít nhất ${((candidate.episode ?? 1) * 0.5).toLocaleString("vi-VN")} điểm %`,
+        `Spread: ${formatPercent(candidate.spreadPct)}`,
+        `VangScore: ${candidate.score}`
+      );
+    }
+    lines.push("");
+  }
+  lines.push(DISCLAIMER);
   return lines.join("\n");
 }
 
@@ -520,10 +625,11 @@ function buildHtml(candidates: AlertCandidate[]): string {
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;color:#e2e8f0;font-size:14px;">
               <tr><td style="padding:5px 0;color:#94a3b8;">Giá bán</td><td align="right" style="padding:5px 0;font-weight:700;">${formatVnd(candidate.sellPrice)}</td></tr>
               <tr><td style="padding:5px 0;color:#94a3b8;">Premium</td><td align="right" style="padding:5px 0;">${formatPercent(candidate.premiumSellPct)}</td></tr>
-              <tr><td style="padding:5px 0;color:#94a3b8;">Mức giảm premium</td><td align="right" style="padding:5px 0;">Ít nhất ${((candidate.episode ?? 1) * 0.5).toLocaleString("vi-VN")} điểm %</td></tr>
+              ${candidate.eventType === "PREMIUM_HIGH" ? `<tr><td style="padding:5px 0;color:#94a3b8;">Percentile premium 180 ngày</td><td align="right" style="padding:5px 0;">${formatPercentile(candidate.premiumPercentile)}</td></tr>` : `<tr><td style="padding:5px 0;color:#94a3b8;">Mức giảm premium</td><td align="right" style="padding:5px 0;">Ít nhất ${((candidate.episode ?? 1) * 0.5).toLocaleString("vi-VN")} điểm %</td></tr>`}
               <tr><td style="padding:5px 0;color:#94a3b8;">Spread</td><td align="right" style="padding:5px 0;">${formatPercent(candidate.spreadPct)}</td></tr>
-              <tr><td style="padding:5px 0;color:#94a3b8;">VangScore</td><td align="right" style="padding:5px 0;">${candidate.score}</td></tr>
+              ${candidate.eventType === "PREMIUM_HIGH" ? "" : `<tr><td style="padding:5px 0;color:#94a3b8;">VangScore</td><td align="right" style="padding:5px 0;">${candidate.score}</td></tr>`}
             </table>
+            ${candidate.eventType === "PREMIUM_HIGH" ? `<p style="margin:12px 0 0;color:#facc15;font-size:14px;font-weight:700;">Tín hiệu tham khảo: cân nhắc bán hoặc chốt lời.</p>` : ""}
           </td>
         </tr>`
     )
@@ -534,7 +640,7 @@ function buildHtml(candidates: AlertCandidate[]): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>VangScore Buy Alert</title>
+    <title>VangScore Premium Alert</title>
   </head>
   <body style="margin:0;background:#0b1220;color:#e5e7eb;font-family:Arial,Helvetica,sans-serif;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#0b1220;padding:28px 12px;">
@@ -544,8 +650,8 @@ function buildHtml(candidates: AlertCandidate[]): string {
             <tr>
               <td style="padding:28px 28px 18px;">
                 <div style="display:inline-block;padding:7px 10px;border-radius:8px;background:rgba(250,204,21,0.12);color:#facc15;font-size:13px;font-weight:700;">VangScore Alert</div>
-                <h1 style="margin:18px 0 10px;color:#ffffff;font-size:24px;line-height:1.25;">Premium DOJI đang giảm</h1>
-                <p style="margin:0;color:#cbd5e1;font-size:15px;line-height:1.7;">Premium DOJI giảm so với ngày giao dịch gần nhất và tín hiệu hiện tại là BUY_DCA.</p>
+                <h1 style="margin:18px 0 10px;color:#ffffff;font-size:24px;line-height:1.25;">Cảnh báo premium vàng</h1>
+                <p style="margin:0;color:#cbd5e1;font-size:15px;line-height:1.7;">Thông báo tự động dựa trên mức premium DOJI và lịch sử 180 ngày gần nhất.</p>
               </td>
             </tr>
             <tr><td style="padding:0 28px 18px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-spacing:0 12px;">${productCards}</table></td></tr>
@@ -563,6 +669,11 @@ function formatPercent(value: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })}%`;
+}
+
+function formatPercentile(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "Không có dữ liệu";
+  return `${value.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 }
 
 function formatVnd(value: number): string {

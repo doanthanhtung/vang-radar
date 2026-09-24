@@ -110,7 +110,10 @@ export function AlertSubscribeForm() {
         ) : (
           <p className="flex items-start gap-2 text-sm text-muted">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden />
-            <span>Chúng tôi chỉ dùng email này để gửi cảnh báo mua vàng.</span>
+            <span>
+              Chúng tôi chỉ dùng email này để gửi cảnh báo vùng mua và premium DOJI cao để bạn cân
+              nhắc chốt lời.
+            </span>
           </p>
         )}
       </div>

@@ -52,7 +52,7 @@ export class EmailService {
       await transporter.sendMail({
         from: `"VangScore" <${config.EMAIL_SENDER}>`,
         to: subscriber.email,
-        subject: "Bạn đã đăng ký nhận cảnh báo mua vàng từ VangScore",
+        subject: "Bạn đã đăng ký nhận cảnh báo vàng từ VangScore",
         text: buildConfirmationText(),
         html: buildConfirmationHtml(),
         ...(headers ? { headers } : {})
@@ -84,8 +84,8 @@ function buildConfirmationText(): string {
   return [
     "Xin chào,",
     "",
-    "Bạn đã đăng ký nhận cảnh báo mua vàng từ VangScore.",
-    "Khi hệ thống phát hiện vùng mua hợp lý dựa trên premium, spread, giá vàng thế giới và tín hiệu thị trường, chúng tôi sẽ gửi thông báo tới email này.",
+    "Bạn đã đăng ký nhận cảnh báo vàng từ VangScore.",
+    "Hệ thống sẽ gửi thông báo khi phát hiện vùng mua hợp lý hoặc khi premium DOJI vượt percentile 99% lịch sử, để bạn cân nhắc bán hoặc chốt lời.",
     "",
     "Thông tin chỉ mang tính tham khảo, không phải khuyến nghị đầu tư.",
     "",
@@ -112,10 +112,10 @@ function buildConfirmationHtml(): string {
                   VangScore Alerts
                 </div>
                 <h1 style="margin:18px 0 10px;color:#ffffff;font-size:24px;line-height:1.25;">
-                  Đăng ký nhận cảnh báo thành công
+                  Đăng ký nhận cảnh báo vàng thành công
                 </h1>
                 <p style="margin:0;color:#cbd5e1;font-size:15px;line-height:1.7;">
-                  Bạn đã được thêm vào danh sách nhận email khi VangScore phát hiện thời điểm mua vàng hợp lý hơn mặt bằng gần đây.
+                  Bạn sẽ nhận email khi VangScore phát hiện vùng mua hợp lý hoặc premium DOJI vượt percentile 99% lịch sử, để bạn cân nhắc bán hoặc chốt lời.
                 </p>
               </td>
             </tr>

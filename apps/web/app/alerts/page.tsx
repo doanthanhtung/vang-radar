@@ -4,9 +4,9 @@ import { AlertSubscribeForm } from "../../features/alerts/alert-subscribe-form";
 import { createPageMetadata } from "../../lib/seo";
 
 export const metadata = createPageMetadata({
-  title: "Đăng ký nhận thông báo mua vàng",
+  title: "Đăng ký nhận cảnh báo vàng",
   description:
-    "Nhận email khi VangScore phát hiện thời điểm mua vàng hợp lý dựa trên premium, spread và tín hiệu thị trường.",
+    "Nhận email khi VangScore phát hiện vùng mua hợp lý hoặc premium DOJI vượt percentile 99% lịch sử để cân nhắc bán, chốt lời.",
   path: "/alerts"
 });
 
