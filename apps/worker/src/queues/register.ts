@@ -2,16 +2,8 @@ import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import type { PrismaClient } from "@prisma/client";
 import { loadConfig } from "@vang-radar/config";
-import { calculateLatestMetrics } from "../calculators/metrics.js";
-import { sendBuyAlerts } from "../jobs/buy-alerts.js";
 import { refreshAndSendBuyAlerts } from "../jobs/market-pipeline.js";
-import {
-  fetchDomesticGold,
-  fetchFx,
-  fetchMacroIndicators,
-  fetchWorldGold
-} from "../jobs/ingestion.js";
-import { generateLatestSignals } from "../signal-engine/generate-signals.js";
+import { fetchMacroIndicators } from "../jobs/ingestion.js";
 
 export function registerQueues(prisma: PrismaClient) {
   const config = loadConfig();
@@ -35,19 +27,13 @@ export function registerQueues(prisma: PrismaClient) {
   const queues = queueNames.map((name) => new Queue(name, { connection }));
 
   const handlers: Record<string, () => Promise<unknown>> = {
-    "fetch-domestic-gold": () => fetchDomesticGold(prisma),
-    "fetch-world-gold": () => fetchWorldGold(prisma),
-    "fetch-fx": () => fetchFx(prisma),
     "fetch-macro-indicators": () => fetchMacroIndicators(prisma),
-    "calculate-metrics": () => calculateLatestMetrics(prisma, cacheClient),
-    "generate-signals": () => generateLatestSignals(prisma),
-    "send-buy-alerts": () => sendBuyAlerts(prisma, cacheClient),
     "refresh-market-summary-cache": () => refreshAndSendBuyAlerts(prisma, cacheClient)
   };
 
-  const workers = queueNames.map(
+  const workers = ["fetch-macro-indicators", "refresh-market-summary-cache"].map(
     (name) =>
-      new Worker(name, handlers[name] ?? (() => Promise.resolve()), {
+      new Worker(name, handlers[name]!, {
         connection,
         concurrency: config.WORKER_CONCURRENCY
       })
@@ -58,11 +44,32 @@ export function registerQueues(prisma: PrismaClient) {
 
 export async function scheduleJobs(queues: Queue[]) {
   const byName = Object.fromEntries(queues.map((queue) => [queue.name, queue]));
-  await byName["send-buy-alerts"]?.removeRepeatable(
-    "scheduled",
-    { pattern: "2-57/5 * * * *" },
+  const legacyQueues = [
+    "fetch-domestic-gold",
+    "fetch-world-gold",
+    "fetch-fx",
+    "calculate-metrics",
+    "generate-signals",
     "send-buy-alerts"
-  );
+  ];
+  for (const name of legacyQueues) {
+    const queue = byName[name];
+    if (!queue) continue;
+    const repeatableJobs = await queue.getRepeatableJobs();
+    await Promise.all(repeatableJobs.map((job) => queue.removeRepeatableByKey(job.key)));
+  }
+
+  const macroQueue = byName["fetch-macro-indicators"];
+  if (macroQueue) {
+    const repeatableJobs = await macroQueue.getRepeatableJobs();
+    await Promise.all(repeatableJobs.map((job) => macroQueue.removeRepeatableByKey(job.key)));
+    await macroQueue.add(
+      "scheduled",
+      {},
+      { repeat: { pattern: "0 * * * *" }, jobId: "fetch-macro-indicators" }
+    );
+  }
+
   await byName["refresh-market-summary-cache"]?.add(
     "scheduled",
     {},

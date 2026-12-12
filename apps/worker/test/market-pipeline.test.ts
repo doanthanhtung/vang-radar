@@ -35,26 +35,45 @@ describe("refreshAndSendBuyAlerts", () => {
   it("removes the legacy standalone alert schedule", async () => {
     const removed: unknown[] = [];
     const added: unknown[] = [];
-    const queues = [
-      {
-        name: "send-buy-alerts",
-        removeRepeatable: async (...args: unknown[]) => {
-          removed.push(args);
-          return true;
-        }
-      },
-      {
-        name: "refresh-market-summary-cache",
-        add: async (...args: unknown[]) => {
-          added.push(args);
-          return {};
-        }
-      }
+    const names = [
+      "fetch-domestic-gold",
+      "fetch-world-gold",
+      "fetch-fx",
+      "fetch-macro-indicators",
+      "calculate-metrics",
+      "generate-signals",
+      "send-buy-alerts",
+      "refresh-market-summary-cache"
     ];
+    const queues = names.map((name) => ({
+      name,
+      getRepeatableJobs: async () => [{ key: `${name}-legacy` }],
+      removeRepeatableByKey: async (key: string) => {
+        removed.push([name, key]);
+        return true;
+      },
+      add: async (...args: unknown[]) => {
+        added.push([name, ...args]);
+        return {};
+      }
+    }));
 
     await scheduleJobs(queues as never);
 
-    expect(removed).toEqual([["scheduled", { pattern: "2-57/5 * * * *" }, "send-buy-alerts"]]);
-    expect(added).toHaveLength(1);
+    expect(removed).toHaveLength(7);
+    expect(added).toEqual([
+      [
+        "fetch-macro-indicators",
+        "scheduled",
+        {},
+        { repeat: { pattern: "0 * * * *" }, jobId: "fetch-macro-indicators" }
+      ],
+      [
+        "refresh-market-summary-cache",
+        "scheduled",
+        {},
+        { repeat: { pattern: "*/5 * * * *" }, jobId: "refresh-market-summary-cache" }
+      ]
+    ]);
   });
 });
